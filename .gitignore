@@ -42,3 +42,6 @@ Thumbs.db
 
 # Upload tạm (Multer lưu local trước khi đẩy Cloudinary)
 uploads/
+
+# API test logs (chứa JWT token từ phiên test)
+tests/api-curl-logs.md

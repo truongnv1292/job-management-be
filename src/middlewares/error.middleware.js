@@ -72,7 +72,10 @@ export function errorHandler(err, req, res, next) {
   }
 
   if (err.code === 'LIMIT_UNEXPECTED_FILE') {
-    return fail(res, { message: 'Field upload không đúng. Dùng field "avatar"', statusCode: 400 });
+    return fail(res, {
+      message: `Field upload không hợp lệ (${err.field || 'unknown'}). Kiểm tra lại tên field multipart/form-data`,
+      statusCode: 400,
+    });
   }
 
   const message = env.hideErrorDetails

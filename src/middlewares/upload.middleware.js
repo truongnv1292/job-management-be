@@ -40,3 +40,4 @@ export const upload = multer({
  * Dùng: router.post('/avatar', authenticate, uploadAvatar, controller)
  */
 export const uploadAvatar = upload.single('avatar');
+export const uploadFile = upload.single('file');

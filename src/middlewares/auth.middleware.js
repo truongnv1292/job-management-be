@@ -1,7 +1,6 @@
 /**
- * auth.middleware.js — Xác thực JWT
- * Gắn vào route cần đăng nhập (users CRUD, upload avatar...)
- * Đọc token từ header Authorization: Bearer <token>
+ * auth.middleware.js — Xác thực JWT & Phân quyền RBAC (Role-based Access Control)
+ * Gắn vào route cần đăng nhập và kiểm tra quyền (ADMIN, FULFILL, DESIGNER, CUSTOMER)
  */
 
 import jwt from 'jsonwebtoken';
@@ -16,7 +15,6 @@ import { fail } from '../utils/apiResponse.js';
  * @returns {void}
  */
 export function authenticate(req, res, next) {
-  // Header chuẩn: "Bearer eyJhbGciOiJIUzI1NiIs..."
   const authHeader = req.headers.authorization;
 
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -29,11 +27,8 @@ export function authenticate(req, res, next) {
   const token = authHeader.split(' ')[1];
 
   try {
-    // verify tự check hết hạn (exp claim) — không cần check thủ công
     const payload = jwt.verify(token, env.JWT_SECRET);
-
-    // payload chứa { id, email } — đủ để authorize, không cần query DB mỗi request
-    req.user = payload;
+    req.user = payload; // { id, username, email, role }
     next();
   } catch (error) {
     const message =
@@ -43,4 +38,28 @@ export function authenticate(req, res, next) {
 
     return fail(res, { message, statusCode: 401 });
   }
+}
+
+/**
+ * Middleware phân quyền theo vai trò (RBAC)
+ * @param  {...string} allowedRoles Danh sách các role được phép (vd: 'ADMIN', 'FULFILL')
+ */
+export function authorize(...allowedRoles) {
+  return (req, res, next) => {
+    if (!req.user || !req.user.role) {
+      return fail(res, {
+        message: 'Chưa xác thực người dùng',
+        statusCode: 401,
+      });
+    }
+
+    if (!allowedRoles.includes(req.user.role)) {
+      return fail(res, {
+        message: `Bạn không có quyền thực hiện hành động này. Yêu cầu quyền: ${allowedRoles.join(', ')}`,
+        statusCode: 403,
+      });
+    }
+
+    next();
+  };
 }

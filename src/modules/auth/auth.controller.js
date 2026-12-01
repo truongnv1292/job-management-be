@@ -1,17 +1,10 @@
 /**
  * auth.controller.js — Nhận HTTP request, gọi auth.service, trả response
- * KHÔNG chứa business logic — chỉ orchestration và format response
  */
 
 import * as authService from './auth.service.js';
 import { success } from '../../utils/apiResponse.js';
 
-/**
- * POST /auth/register
- * @param {import('express').Request} req
- * @param {import('express').Response} res
- * @param {import('express').NextFunction} next
- */
 export async function register(req, res, next) {
   try {
     const result = await authService.register(req.body);
@@ -25,12 +18,6 @@ export async function register(req, res, next) {
   }
 }
 
-/**
- * POST /auth/login
- * @param {import('express').Request} req
- * @param {import('express').Response} res
- * @param {import('express').NextFunction} next
- */
 export async function login(req, res, next) {
   try {
     const result = await authService.login(req.body);
@@ -43,12 +30,6 @@ export async function login(req, res, next) {
   }
 }
 
-/**
- * GET /auth/me — Lấy profile user đang đăng nhập
- * @param {import('express').Request} req
- * @param {import('express').Response} res
- * @param {import('express').NextFunction} next
- */
 export async function getMe(req, res, next) {
   try {
     const user = await authService.getProfile(req.user.id);
@@ -62,6 +43,18 @@ export async function getMe(req, res, next) {
     return success(res, {
       data: user,
       message: 'Lấy profile thành công',
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function changePassword(req, res, next) {
+  try {
+    const result = await authService.changePassword(req.user.id, req.body);
+    return success(res, {
+      data: result,
+      message: 'Đổi mật khẩu thành công',
     });
   } catch (error) {
     next(error);

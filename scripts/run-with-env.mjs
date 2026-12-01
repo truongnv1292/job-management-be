@@ -11,11 +11,13 @@ import { spawnSync } from 'child_process';
 const [appEnv, ...command] = process.argv.slice(2);
 
 if (!appEnv || command.length === 0) {
-  console.error('Usage: node scripts/run-with-env.mjs <dev|staging|prod> <command...>');
+  console.error('Usage: node scripts/run-with-env.mjs <auto|dev|staging|prod> <command...>');
   process.exit(1);
 }
 
-process.env.APP_ENV = appEnv;
+if (appEnv !== 'auto') {
+  process.env.APP_ENV = appEnv;
+}
 
 await import('../src/config/env.js');
 

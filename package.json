@@ -14,13 +14,21 @@
     "db:migrate": "node scripts/run-with-env.mjs dev prisma migrate dev",
     "db:migrate:dev": "node scripts/run-with-env.mjs dev prisma migrate dev",
     "db:deploy": "node scripts/run-with-env.mjs prod prisma migrate deploy",
+    "db:deploy:dev": "node scripts/run-with-env.mjs dev prisma migrate deploy",
     "db:deploy:staging": "node scripts/run-with-env.mjs staging prisma migrate deploy",
     "db:deploy:prod": "node scripts/run-with-env.mjs prod prisma migrate deploy",
     "db:studio": "APP_ENV=dev prisma studio",
-    "build": "prisma generate && node scripts/run-with-env.mjs prod prisma migrate deploy",
+    "db:seed": "node scripts/run-with-env.mjs dev node prisma/seed.js",
+    "db:seed:dev": "node scripts/run-with-env.mjs dev node prisma/seed.js",
+    "db:seed:staging": "node scripts/run-with-env.mjs staging node prisma/seed.js",
+    "db:seed:prod": "node scripts/run-with-env.mjs prod node prisma/seed.js",
+    "build": "prisma generate && node scripts/run-with-env.mjs auto prisma migrate deploy",
     "loadtest": "node load-test/index.js",
     "loadtest:health": "node load-test/index.js health",
-    "loadtest:all": "node load-test/index.js all"
+    "loadtest:all": "node load-test/index.js all",
+    "test:api": "node tests/run-api-tests.mjs",
+    "test:api:clean": "node tests/run-api-tests.mjs --cleanup",
+    "test:api:curl": "node tests/run-api-tests.mjs --curl"
   },
   "keywords": [
     "express",

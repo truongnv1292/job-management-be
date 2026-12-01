@@ -1,17 +1,10 @@
 /**
  * users.controller.js — HTTP handlers cho users CRUD
- * Mỗi handler: try/catch → gọi service → success() hoặc next(error)
  */
 
 import * as usersService from './users.service.js';
 import { success } from '../../utils/apiResponse.js';
 
-/**
- * GET /users — Danh sách user có phân trang
- * @param {import('express').Request} req
- * @param {import('express').Response} res
- * @param {import('express').NextFunction} next
- */
 export async function getUsers(req, res, next) {
   try {
     const result = await usersService.getUsers(req.query);
@@ -24,12 +17,6 @@ export async function getUsers(req, res, next) {
   }
 }
 
-/**
- * GET /users/:id
- * @param {import('express').Request} req
- * @param {import('express').Response} res
- * @param {import('express').NextFunction} next
- */
 export async function getUserById(req, res, next) {
   try {
     const user = await usersService.getUserById(req.params.id);
@@ -49,15 +36,38 @@ export async function getUserById(req, res, next) {
   }
 }
 
-/**
- * PUT /users/:id
- * @param {import('express').Request} req
- * @param {import('express').Response} res
- * @param {import('express').NextFunction} next
- */
+export async function createUser(req, res, next) {
+  try {
+    const user = await usersService.createUser(req.body);
+    return success(res, {
+      data: user,
+      message: 'Tạo tài khoản thành công',
+      statusCode: 201,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
 export async function updateUser(req, res, next) {
   try {
-    const user = await usersService.updateUser(req.params.id, req.body);
+    // Chỉ Admin mới được sửa user khác, hoặc user tự sửa profile cơ bản
+    if (req.user.role !== 'ADMIN' && req.user.id !== req.params.id) {
+      const error = new Error('Bạn không có quyền sửa tài khoản này');
+      error.statusCode = 403;
+      throw error;
+    }
+
+    // Nếu không phải ADMIN thì không được tự đổi role/coinBalance/qualityPoints
+    const payload = { ...req.body };
+    if (req.user.role !== 'ADMIN') {
+      delete payload.role;
+      delete payload.coinBalance;
+      delete payload.qualityPoints;
+      delete payload.isActive;
+    }
+
+    const user = await usersService.updateUser(req.params.id, payload);
     return success(res, {
       data: user,
       message: 'Cập nhật user thành công',
@@ -67,12 +77,6 @@ export async function updateUser(req, res, next) {
   }
 }
 
-/**
- * DELETE /users/:id
- * @param {import('express').Request} req
- * @param {import('express').Response} res
- * @param {import('express').NextFunction} next
- */
 export async function deleteUser(req, res, next) {
   try {
     const user = await usersService.deleteUser(req.params.id);
@@ -85,12 +89,6 @@ export async function deleteUser(req, res, next) {
   }
 }
 
-/**
- * POST /users/:id/avatar — Upload avatar (Multer chạy trước controller)
- * @param {import('express').Request} req
- * @param {import('express').Response} res
- * @param {import('express').NextFunction} next
- */
 export async function uploadAvatar(req, res, next) {
   try {
     if (!req.file) {

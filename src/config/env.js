@@ -53,11 +53,16 @@ const envSchema = z.object({
   DATABASE_URL: z.string().min(1, 'DATABASE_URL là bắt buộc'),
   DIRECT_URL: z.string().min(1, 'DIRECT_URL là bắt buộc (dùng cho prisma migrate)'),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET phải >= 32 ký tự để đủ mạnh'),
-  R2_ACCOUNT_ID: z.string().min(1, 'R2_ACCOUNT_ID là bắt buộc'),
-  R2_ACCESS_KEY_ID: z.string().min(1, 'R2_ACCESS_KEY_ID là bắt buộc'),
-  R2_SECRET_ACCESS_KEY: z.string().min(1, 'R2_SECRET_ACCESS_KEY là bắt buộc'),
-  R2_BUCKET_NAME: z.string().min(1, 'R2_BUCKET_NAME là bắt buộc'),
-  R2_PUBLIC_URL: z.string().url('R2_PUBLIC_URL phải là URL hợp lệ (vd: https://pub-xxx.r2.dev)'),
+  // Cloudflare R2 là optional lúc boot — chỉ bắt buộc khi thực sự gọi API upload
+  R2_ACCOUNT_ID: z.string().optional(),
+  R2_ACCESS_KEY_ID: z.string().optional(),
+  R2_SECRET_ACCESS_KEY: z.string().optional(),
+  R2_BUCKET_NAME: z.string().optional(),
+  R2_PUBLIC_URL: z
+    .string()
+    .url('R2_PUBLIC_URL phải là URL hợp lệ (vd: https://pub-xxx.r2.dev)')
+    .optional()
+    .or(z.literal('')),
   NODE_ENV: z.enum(['development', 'production', 'test']).optional(),
   PORT: z.coerce.number().default(3000),
 });

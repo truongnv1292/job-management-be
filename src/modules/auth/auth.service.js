@@ -1,7 +1,5 @@
 /**
- * auth.service.js — Business logic đăng ký / đăng nhập
- * Controller chỉ nhận req và gọi service — KHÔNG viết logic DB ở controller
- * Junior: copy pattern này khi tạo module mới (service → controller → route)
+ * auth.service.js — Business logic đăng ký / đăng nhập / profile
  */
 
 import bcrypt from 'bcrypt';
@@ -9,119 +7,144 @@ import jwt from 'jsonwebtoken';
 import { prisma } from '../../config/prisma.js';
 import { env } from '../../config/env.js';
 
-// Số vòng hash bcrypt — 10 là cân bằng giữa bảo mật và performance
 const BCRYPT_ROUNDS = 10;
-
-// JWT hết hạn sau 7 ngày — có thể điều chỉnh theo yêu cầu product
 const JWT_EXPIRES_IN = '7d';
 
-/**
- * Select mặc định khi trả user — LOẠI BỎ password khỏi mọi response
- * Dùng select thay vì trả full object rồi delete password — an toàn hơn, không quên field
- */
-const userPublicSelect = {
+export const userPublicSelect = {
   id: true,
+  username: true,
   email: true,
-  name: true,
-  avatar: true,
+  fullName: true,
+  role: true,
+  description: true,
+  avatarUrl: true,
+  coinBalance: true,
+  qualityPoints: true,
+  isActive: true,
   createdAt: true,
   updatedAt: true,
 };
 
-/**
- * Tạo JWT token từ thông tin user
- * @param {{ id: string, email: string }} user
- * @returns {string} JWT token
- */
 function signToken(user) {
-  return jwt.sign({ id: user.id, email: user.email }, env.JWT_SECRET, {
-    expiresIn: JWT_EXPIRES_IN,
-  });
+  return jwt.sign(
+    {
+      id: user.id,
+      username: user.username,
+      email: user.email,
+      role: user.role,
+    },
+    env.JWT_SECRET,
+    { expiresIn: JWT_EXPIRES_IN }
+  );
 }
 
-/**
- * Đăng ký tài khoản mới
- * @param {{ email: string, password: string, name?: string }} data
- * @returns {Promise<{ user: object, token: string }>}
- * @throws {{ statusCode: number, message: string }} Email đã tồn tại
- */
 export async function register(data) {
-  const { email, password, name } = data;
+  const { username, email, password, fullName, description } = data;
 
-  // findUnique thay findFirst vì email có @unique — Prisma dùng index, nhanh và rõ ràng
-  const existingUser = await prisma.user.findUnique({
-    where: { email },
-    select: { id: true }, // Chỉ cần id để check tồn tại — không load password
+  const existingUser = await prisma.user.findFirst({
+    where: {
+      OR: [{ username }, { email }],
+    },
+    select: { id: true, username: true, email: true },
   });
 
   if (existingUser) {
-    const error = new Error('Email đã được sử dụng');
+    const error = new Error(
+      existingUser.username === username
+        ? 'Tên tài khoản (username) đã được sử dụng'
+        : 'Email đã được sử dụng'
+    );
     error.statusCode = 409;
     throw error;
   }
 
-  // Hash password TRƯỚC khi lưu — KHÔNG BAO GIỜ lưu plain text
   const hashedPassword = await bcrypt.hash(password, BCRYPT_ROUNDS);
 
   const user = await prisma.user.create({
     data: {
+      username,
       email,
-      password: hashedPassword,
-      name: name || null,
+      passwordHash: hashedPassword,
+      fullName,
+      role: 'CUSTOMER', // Public register luôn ép cứng CUSTOMER
+      description: description || null,
+      coinBalance: 0,
+      qualityPoints: 100,
     },
-    select: userPublicSelect, // create cũng dùng select — response không có password
+    select: userPublicSelect,
   });
 
   const token = signToken(user);
-
   return { user, token };
 }
 
-/**
- * Đăng nhập — xác thực email/password và trả JWT
- * @param {{ email: string, password: string }} data
- * @returns {Promise<{ user: object, token: string }>}
- * @throws {{ statusCode: number, message: string }} Sai email hoặc password
- */
 export async function login(data) {
-  const { email, password } = data;
+  const { account, password } = data;
 
-  // Login cần password để so sánh — select riêng, KHÔNG trả password ra ngoài
-  const user = await prisma.user.findUnique({
-    where: { email },
+  const user = await prisma.user.findFirst({
+    where: {
+      OR: [{ username: account }, { email: account }],
+    },
   });
 
-  // Message chung "Email hoặc password không đúng" — tránh leak email có tồn tại hay không
   if (!user) {
-    const error = new Error('Email hoặc password không đúng');
+    const error = new Error('Tài khoản hoặc mật khẩu không chính xác');
     error.statusCode = 401;
     throw error;
   }
 
-  const isPasswordValid = await bcrypt.compare(password, user.password);
+  if (!user.isActive) {
+    const error = new Error('Tài khoản đã bị tạm khóa, vui lòng liên hệ quản trị viên');
+    error.statusCode = 403;
+    throw error;
+  }
+
+  const isPasswordValid = await bcrypt.compare(password, user.passwordHash);
 
   if (!isPasswordValid) {
-    const error = new Error('Email hoặc password không đúng');
+    const error = new Error('Tài khoản hoặc mật khẩu không chính xác');
     error.statusCode = 401;
     throw error;
   }
 
   const token = signToken(user);
 
-  // Destructure loại password trước khi trả — double safety
-  const { password: _, ...userWithoutPassword } = user;
-
+  const { passwordHash: _, ...userWithoutPassword } = user;
   return { user: userWithoutPassword, token };
 }
 
-/**
- * Lấy profile user hiện tại từ userId (dùng sau authenticate middleware)
- * @param {string} userId
- * @returns {Promise<object|null>}
- */
 export async function getProfile(userId) {
   return prisma.user.findUnique({
     where: { id: userId },
     select: userPublicSelect,
   });
+}
+
+export async function changePassword(userId, data) {
+  const { oldPassword, newPassword } = data;
+
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+  });
+
+  if (!user) {
+    const error = new Error('Người dùng không tồn tại');
+    error.statusCode = 404;
+    throw error;
+  }
+
+  const isValid = await bcrypt.compare(oldPassword, user.passwordHash);
+  if (!isValid) {
+    const error = new Error('Mật khẩu hiện tại không đúng');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const newHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
+  await prisma.user.update({
+    where: { id: userId },
+    data: { passwordHash: newHash },
+  });
+
+  return { message: 'Đổi mật khẩu thành công' };
 }

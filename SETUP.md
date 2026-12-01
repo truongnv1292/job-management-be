@@ -637,18 +637,56 @@ prod         →  apply migration: db:deploy:prod (hoặc qua Vercel build)
 
 > **Luôn tạo migration trên dev trước**, commit folder `prisma/migrations/`, rồi mới deploy lên staging/prod.
 
-Script `scripts/run-with-env.mjs` tự load `.env.{APP_ENV}` trước khi gọi Prisma CLI — không cần copy file env thủ công.
+Script `scripts/run-with-env.mjs` tự load `.env` (nếu có) rồi **ghi đè bằng `.env.{APP_ENV}`** theo tham số môi trường truyền vào — không cần copy file env thủ công.
+
+**Cú pháp tổng quát:**
+
+```bash
+node scripts/run-with-env.mjs <dev|staging|prod> <lệnh_cần_chạy>
+```
+
+| Tham số môi trường | File `.env` được nạp | Mục đích |
+|--------------------|----------------------|----------|
+| `dev` | `.env.dev` | Phát triển local |
+| `staging` | `.env.staging` | Môi trường test / Preview |
+| `prod` | `.env.prod` *(hoặc Vercel Env)* | Môi trường Production |
 
 ### Các lệnh thường dùng
 
-| Mục đích | npm | pnpm |
-|----------|-----|------|
-| Sinh lại `@prisma/client` | `npm run db:generate` | `pnpm run db:generate` |
-| Tạo migration + apply (**dev**) | `npm run db:migrate:dev -- --name <tên>` | `pnpm run db:migrate:dev -- --name <tên>` |
-| Apply migration (**staging**) | `npm run db:deploy:staging` | `pnpm run db:deploy:staging` |
-| Apply migration (**prod**) | `npm run db:deploy:prod` | `pnpm run db:deploy:prod` |
-| GUI xem/sửa data (dev) | `npm run db:studio` | `pnpm run db:studio` |
-| Đồng bộ schema nhanh (prototype) | `npx prisma db push` | `pnpm exec prisma db push` |
+| Mục đích | File env dùng | npm | pnpm |
+|----------|---------------|-----|------|
+| Sinh lại `@prisma/client` | — | `npm run db:generate` | `pnpm run db:generate` |
+| Tạo migration + apply (**dev**) | `.env.dev` | `npm run db:migrate:dev -- --name <tên>` | `pnpm run db:migrate:dev -- --name <tên>` |
+| Apply migration có sẵn (**dev**) | `.env.dev` | `npm run db:deploy:dev` | `pnpm run db:deploy:dev` |
+| Apply migration (**staging**) | `.env.staging` | `npm run db:deploy:staging` | `pnpm run db:deploy:staging` |
+| Apply migration (**prod**) | `.env.prod` | `npm run db:deploy:prod` | `pnpm run db:deploy:prod` |
+| Nạp dữ liệu mẫu (**dev**) | `.env.dev` | `npm run db:seed` | `pnpm run db:seed` |
+| Nạp dữ liệu mẫu (**staging**) | `.env.staging` | `npm run db:seed:staging` | `pnpm run db:seed:staging` |
+| Nạp dữ liệu mẫu (**prod**) | `.env.prod` | `npm run db:seed:prod` | `pnpm run db:seed:prod` |
+| GUI xem/sửa data (dev) | `.env.dev` | `npm run db:studio` | `pnpm run db:studio` |
+| Đồng bộ schema nhanh (prototype) | `.env.dev` | `node scripts/run-with-env.mjs dev prisma db push` | `node scripts/run-with-env.mjs dev prisma db push` |
+
+**Ví dụ tạo bảng & seed dữ liệu mẫu theo từng môi trường:**
+
+```bash
+# Môi trường dev (dùng .env.dev)
+pnpm run db:deploy:dev
+pnpm run db:seed
+
+# Môi trường staging (dùng .env.staging)
+pnpm run db:deploy:staging
+pnpm run db:seed:staging
+
+# Môi trường prod (dùng .env.prod)
+pnpm run db:deploy:prod
+pnpm run db:seed:prod
+
+# Hoặc gọi trực tiếp qua scripts/run-with-env.mjs (đổi dev | staging | prod)
+node scripts/run-with-env.mjs prod npx prisma migrate deploy
+node scripts/run-with-env.mjs prod node prisma/seed.js
+```
+
+> **Lưu ý khi chạy lần đầu trên DB mới:** Luôn chạy `db:deploy:<env>` (hoặc `db:migrate:dev`) để tạo bảng trước, sau đó mới chạy `db:seed:<env>`. Đảm bảo `DIRECT_URL` trong file `.env.<env>` là direct connection (không có `-pooler`).
 
 **Ví dụ tạo migration mới trên dev:**
 
@@ -1095,28 +1133,39 @@ git push origin main      # prod build sẽ migrate DB prod
 
 Các script định nghĩa trong `package.json` — chỉ khác lệnh gọi ở prefix:
 
-| Script | `APP_ENV` | Lệnh thực thi | npm | pnpm |
-|--------|-----------|---------------|-----|------|
-| `dev` | `dev` | `node --watch api/index.js` | `npm run dev` | `pnpm dev` |
-| `start` | `dev` | `node api/index.js` | `npm start` | `pnpm start` |
-| `start:staging` | `staging` | `node api/index.js` | `npm run start:staging` | `pnpm run start:staging` |
-| `start:prod` | `prod` | `node api/index.js` | `npm run start:prod` | `pnpm run start:prod` |
-| `build` | *(từ env Vercel)* | `prisma generate && prisma migrate deploy` | `npm run build` | `pnpm run build` |
+| Script | `APP_ENV` (File env) | Lệnh thực thi | npm | pnpm |
+|--------|----------------------|---------------|-----|------|
+| `dev` | `dev` (`.env.dev`) | `node --watch api/index.js` | `npm run dev` | `pnpm dev` |
+| `start` | `dev` (`.env.dev`) | `node api/index.js` | `npm start` | `pnpm start` |
+| `start:staging` | `staging` (`.env.staging`) | `node api/index.js` | `npm run start:staging` | `pnpm run start:staging` |
+| `start:prod` | `prod` (`.env.prod`) | `node api/index.js` | `npm run start:prod` | `pnpm run start:prod` |
+| `build` | `prod` *(Vercel Env)* | `prisma generate && prisma migrate deploy` | `npm run build` | `pnpm run build` |
 | `db:generate` | — | `prisma generate` | `npm run db:generate` | `pnpm run db:generate` |
-| `db:migrate` | `dev` | `prisma migrate dev` (qua `run-with-env.mjs`) | `npm run db:migrate` | `pnpm run db:migrate` |
-| `db:migrate:dev` | `dev` | `prisma migrate dev` | `npm run db:migrate:dev` | `pnpm run db:migrate:dev` |
-| `db:deploy` | `prod` | `prisma migrate deploy` | `npm run db:deploy` | `pnpm run db:deploy` |
-| `db:deploy:staging` | `staging` | `prisma migrate deploy` | `npm run db:deploy:staging` | `pnpm run db:deploy:staging` |
-| `db:deploy:prod` | `prod` | `prisma migrate deploy` | `npm run db:deploy:prod` | `pnpm run db:deploy:prod` |
-| `db:studio` | `dev` | `prisma studio` | `npm run db:studio` | `pnpm run db:studio` |
+| `db:migrate` | `dev` (`.env.dev`) | `prisma migrate dev` (qua `run-with-env.mjs`) | `npm run db:migrate` | `pnpm run db:migrate` |
+| `db:migrate:dev` | `dev` (`.env.dev`) | `prisma migrate dev` | `npm run db:migrate:dev` | `pnpm run db:migrate:dev` |
+| `db:deploy` | `prod` (`.env.prod`) | `prisma migrate deploy` | `npm run db:deploy` | `pnpm run db:deploy` |
+| `db:deploy:dev` | `dev` (`.env.dev`) | `prisma migrate deploy` | `npm run db:deploy:dev` | `pnpm run db:deploy:dev` |
+| `db:deploy:staging` | `staging` (`.env.staging`) | `prisma migrate deploy` | `npm run db:deploy:staging` | `pnpm run db:deploy:staging` |
+| `db:deploy:prod` | `prod` (`.env.prod`) | `prisma migrate deploy` | `npm run db:deploy:prod` | `pnpm run db:deploy:prod` |
+| `db:seed` | `dev` (`.env.dev`) | `node prisma/seed.js` | `npm run db:seed` | `pnpm run db:seed` |
+| `db:seed:dev` | `dev` (`.env.dev`) | `node prisma/seed.js` | `npm run db:seed:dev` | `pnpm run db:seed:dev` |
+| `db:seed:staging` | `staging` (`.env.staging`) | `node prisma/seed.js` | `npm run db:seed:staging` | `pnpm run db:seed:staging` |
+| `db:seed:prod` | `prod` (`.env.prod`) | `node prisma/seed.js` | `npm run db:seed:prod` | `pnpm run db:seed:prod` |
+| `db:studio` | `dev` (`.env.dev`) | `prisma studio` | `npm run db:studio` | `pnpm run db:studio` |
 
 > Với pnpm, `pnpm dev` tương đương `pnpm run dev` — có thể bỏ từ `run` với script không trùng tên lệnh pnpm built-in.
 
-**Chạy thủ công với môi trường bất kỳ:**
+**Chạy thủ công với môi trường bất kỳ (`dev`, `staging`, `prod`):**
 
 ```bash
+# Chạy server với env chỉ định
 APP_ENV=staging node api/index.js
-APP_ENV=prod node scripts/run-with-env.mjs prod prisma migrate deploy
+
+# Chạy Prisma / Seed bằng scripts/run-with-env.mjs (tham số đầu là dev | staging | prod)
+node scripts/run-with-env.mjs dev npx prisma migrate deploy
+node scripts/run-with-env.mjs staging npx prisma migrate deploy
+node scripts/run-with-env.mjs prod npx prisma migrate deploy
+node scripts/run-with-env.mjs prod node prisma/seed.js
 ```
 
 ---
